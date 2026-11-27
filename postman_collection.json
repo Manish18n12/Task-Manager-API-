@@ -1,0 +1,358 @@
+{
+  "info": {
+    "name": "Task Manager API (Hardened Collection)",
+    "description": "Postman / Echo API collection covering CRUD, validation error contract, natural-language creation, subtasks & breakdown, idempotency, and filtering/search/ordering/pagination.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000"
+    },
+    {
+      "key": "taskId",
+      "value": "1"
+    },
+    {
+      "key": "subtaskId",
+      "value": "2"
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Task CRUD",
+      "item": [
+        {
+          "name": "Create Task (201)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Plan trip and book flights\",\n  \"description\": \"Organize summer vacation itinerary\",\n  \"priority\": \"high\",\n  \"due_date\": \"2026-12-15\"\n}"
+            },
+            "url": "{{baseUrl}}/api/tasks/"
+          }
+        },
+        {
+          "name": "List Tasks (200)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/tasks/"
+          }
+        },
+        {
+          "name": "Retrieve Task (200)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/tasks/{{taskId}}/"
+          }
+        },
+        {
+          "name": "Update Task PUT (200)",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Plan trip and book flights\",\n  \"description\": \"Updated itinerary details\",\n  \"completed\": false,\n  \"priority\": \"medium\",\n  \"due_date\": \"2026-12-20\"\n}"
+            },
+            "url": "{{baseUrl}}/api/tasks/{{taskId}}/"
+          }
+        },
+        {
+          "name": "Partial Update Task PATCH (200)",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"completed\": true\n}"
+            },
+            "url": "{{baseUrl}}/api/tasks/{{taskId}}/"
+          }
+        },
+        {
+          "name": "Retrieve Unknown Task (404)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/tasks/99999/"
+          }
+        },
+        {
+          "name": "Delete Task & Cascade Subtasks (204)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/tasks/{{taskId}}/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Validation & Error Contract",
+      "item": [
+        {
+          "name": "Empty Title & Description (400)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"   \",\n  \"description\": \"\"\n}"
+            },
+            "url": "{{baseUrl}}/api/tasks/"
+          }
+        },
+        {
+          "name": "Non-Boolean Completed (400)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Check completed type\",\n  \"description\": \"Should fail\",\n  \"completed\": \"yes\"\n}"
+            },
+            "url": "{{baseUrl}}/api/tasks/"
+          }
+        },
+        {
+          "name": "Impossible Date 2026-02-30 (400)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Impossible date\",\n  \"description\": \"Feb 30 does not exist\",\n  \"due_date\": \"2026-02-30\"\n}"
+            },
+            "url": "{{baseUrl}}/api/tasks/"
+          }
+        },
+        {
+          "name": "Invalid Priority (400)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Bad priority\",\n  \"description\": \"Should reject urgent\",\n  \"priority\": \"urgent\"\n}"
+            },
+            "url": "{{baseUrl}}/api/tasks/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Natural Language & Breakdown",
+      "item": [
+        {
+          "name": "From-Text Monthly Rent (201)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Remind me to pay rent on the 1st of every month\"\n}"
+            },
+            "url": "{{baseUrl}}/api/tasks/from-text/"
+          }
+        },
+        {
+          "name": "From-Text Tomorrow (201)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Submit weekly report tomorrow\"\n}"
+            },
+            "url": "{{baseUrl}}/api/tasks/from-text/"
+          }
+        },
+        {
+          "name": "From-Text Empty Input (400)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"   \"\n}"
+            },
+            "url": "{{baseUrl}}/api/tasks/from-text/"
+          }
+        },
+        {
+          "name": "Create Subtask (201)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Check passport expiry\",\n  \"description\": \"Ensure at least 6 months remaining\"\n}"
+            },
+            "url": "{{baseUrl}}/api/tasks/{{taskId}}/subtasks/"
+          }
+        },
+        {
+          "name": "List Subtasks (200)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/tasks/{{taskId}}/subtasks/"
+          }
+        },
+        {
+          "name": "Breakdown Task (201)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": "{{baseUrl}}/api/tasks/{{taskId}}/breakdown/"
+          }
+        },
+        {
+          "name": "Subtask of Subtask Rejected (400)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Grandchild task\",\n  \"description\": \"Must be rejected\"\n}"
+            },
+            "url": "{{baseUrl}}/api/tasks/{{subtaskId}}/subtasks/"
+          }
+        },
+        {
+          "name": "Breakdown of Subtask Rejected (400)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": "{{baseUrl}}/api/tasks/{{subtaskId}}/breakdown/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Idempotency",
+      "item": [
+        {
+          "name": "Create Task with Idempotency-Key (201, send twice)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "demo-create-key-1" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Idempotent task\",\n  \"description\": \"Created only once\"\n}"
+            },
+            "url": "{{baseUrl}}/api/tasks/"
+          }
+        },
+        {
+          "name": "Reuse Same Idempotency-Key with Different Body (422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "demo-create-key-1" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Different body\",\n  \"description\": \"Should trigger 422\"\n}"
+            },
+            "url": "{{baseUrl}}/api/tasks/"
+          }
+        },
+        {
+          "name": "From-Text with Idempotency-Key (201, send twice)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "demo-from-text-1" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Buy coffee tomorrow\"\n}"
+            },
+            "url": "{{baseUrl}}/api/tasks/from-text/"
+          }
+        },
+        {
+          "name": "Breakdown with Idempotency-Key (201, send twice)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "demo-breakdown-1" }
+            ],
+            "body": { "mode": "raw", "raw": "{}" },
+            "url": "{{baseUrl}}/api/tasks/{{taskId}}/breakdown/"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Filtering, Search, Ordering & Pagination",
+      "item": [
+        {
+          "name": "Pagination Page 2",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/tasks/?page=2"
+          }
+        },
+        {
+          "name": "Filter by Completion",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/tasks/?completed=true"
+          }
+        },
+        {
+          "name": "Filter by Priority",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/tasks/?priority=high"
+          }
+        },
+        {
+          "name": "Search Title and Description",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/tasks/?search=rent"
+          }
+        },
+        {
+          "name": "Ordering by -created_at",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/tasks/?ordering=-created_at"
+          }
+        },
+        {
+          "name": "Combined Filter + Search + Ordering + Pagination",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/tasks/?completed=false&priority=high&search=rent&ordering=-created_at&page=1"
+          }
+        },
+        {
+          "name": "Priority Action Valid (200)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/tasks/priority/high/"
+          }
+        },
+        {
+          "name": "Priority Action Invalid Level (400)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/tasks/priority/urgent/"
+          }
+        }
+      ]
+    }
+  ]
+}

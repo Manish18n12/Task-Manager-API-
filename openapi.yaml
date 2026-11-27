@@ -1,0 +1,528 @@
+openapi: 3.0.3
+info:
+  title: Task Manager API
+  version: 1.0.0
+  description: >
+    REST API for creating and managing structured tasks, natural-language task parsing,
+    one-level subtasks and task breakdown, idempotent retries, filtering, search,
+    ordering, and pagination.
+
+servers:
+  - url: http://127.0.0.1:8000
+    description: Local Django development server
+
+paths:
+  /api/tasks/:
+    get:
+      summary: List tasks
+      description: >
+        Returns a paginated list of tasks (page size 10). Supports filtering by
+        completed and priority, searching title and description, and ordering.
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+          example: 2
+        - name: completed
+          in: query
+          schema:
+            type: boolean
+          example: true
+        - name: priority
+          in: query
+          schema:
+            type: string
+            enum: [low, medium, high]
+          example: high
+        - name: search
+          in: query
+          schema:
+            type: string
+          example: rent
+        - name: ordering
+          in: query
+          schema:
+            type: string
+          example: -created_at
+      responses:
+        '200':
+          description: Paginated list of tasks
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedTaskList'
+        '404':
+          description: Invalid page number
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      summary: Create a task
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskCreateUpdate'
+      responses:
+        '201':
+          description: Task created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Idempotency-Key reused with a different request body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/tasks/{id}/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      summary: Retrieve one task
+      responses:
+        '200':
+          description: Task details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '404':
+          description: Task not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      summary: Replace a task
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskCreateUpdate'
+      responses:
+        '200':
+          description: Updated task
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Task not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    patch:
+      summary: Partially update a task
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskPartialUpdate'
+      responses:
+        '200':
+          description: Updated task
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Task not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      summary: Delete a task and its subtasks
+      responses:
+        '204':
+          description: Task deleted
+        '404':
+          description: Task not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/tasks/from-text/:
+    post:
+      summary: Create a task from natural-language text
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FromTextRequest'
+      responses:
+        '201':
+          description: Task parsed, validated, and created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FromTextResponse'
+        '400':
+          description: Missing or empty text input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Idempotency-Key reused with a different request body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Parser failed or produced invalid task data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: LLM mode enabled without LLM_API_KEY configured
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/tasks/{id}/subtasks/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    get:
+      summary: List a task's subtasks
+      responses:
+        '200':
+          description: List of subtasks
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Task'
+        '404':
+          description: Parent task not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      summary: Create one subtask under a parent task
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskCreateUpdate'
+      responses:
+        '201':
+          description: Subtask created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '400':
+          description: Validation error or parent is itself a subtask
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Parent task not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/tasks/{id}/breakdown/:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - $ref: '#/components/parameters/IdempotencyKeyHeader'
+    post:
+      summary: Break down a task into subtasks
+      responses:
+        '201':
+          description: Subtasks created atomically
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BreakdownResponse'
+        '400':
+          description: Parent is a subtask or generated subtasks failed validation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Task not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Idempotency-Key reused with a different request body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: Breakdown generator failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: LLM mode enabled without LLM_API_KEY configured
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/tasks/priority/{level}/:
+    parameters:
+      - name: level
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [low, medium, high]
+    get:
+      summary: List tasks filtered by priority level
+      responses:
+        '200':
+          description: Paginated list of tasks with the requested priority
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedTaskList'
+        '400':
+          description: Invalid priority level
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  parameters:
+    IdempotencyKeyHeader:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Optional key to make POST retries safe against duplicates.
+      schema:
+        type: string
+      example: req-pay-rent-001
+
+  schemas:
+    Task:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        title:
+          type: string
+          example: Pay rent
+        description:
+          type: string
+          example: Transfer monthly rent
+        completed:
+          type: boolean
+          example: false
+        due_date:
+          type: string
+          format: date
+          nullable: true
+          example: '2026-12-01'
+        priority:
+          type: string
+          enum: [low, medium, high]
+          example: medium
+        parent:
+          type: integer
+          nullable: true
+          example: null
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    TaskCreateUpdate:
+      type: object
+      required:
+        - title
+        - description
+      properties:
+        title:
+          type: string
+          example: Pay rent
+        description:
+          type: string
+          example: Transfer monthly rent
+        completed:
+          type: boolean
+          default: false
+        due_date:
+          type: string
+          format: date
+          nullable: true
+          example: '2026-12-01'
+        priority:
+          type: string
+          enum: [low, medium, high]
+          default: medium
+        parent:
+          type: integer
+          nullable: true
+
+    TaskPartialUpdate:
+      type: object
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        completed:
+          type: boolean
+        due_date:
+          type: string
+          format: date
+          nullable: true
+        priority:
+          type: string
+          enum: [low, medium, high]
+        parent:
+          type: integer
+          nullable: true
+
+    FromTextRequest:
+      type: object
+      required:
+        - text
+      properties:
+        text:
+          type: string
+          example: Remind me to pay rent on the 1st of every month
+
+    FromTextResponse:
+      allOf:
+        - $ref: '#/components/schemas/Task'
+        - type: object
+          properties:
+            recurrence:
+              type: string
+              nullable: true
+              example: monthly
+
+    BreakdownResponse:
+      type: object
+      properties:
+        parent:
+          type: integer
+          example: 1
+        subtasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Task'
+
+    PaginatedTaskList:
+      type: object
+      properties:
+        count:
+          type: integer
+          example: 15
+        next:
+          type: string
+          nullable: true
+          example: http://127.0.0.1:8000/api/tasks/?page=2
+        previous:
+          type: string
+          nullable: true
+          example: null
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Task'
+
+    ErrorDetail:
+      type: object
+      required:
+        - field
+        - issue
+      properties:
+        field:
+          type: string
+          example: title
+        issue:
+          type: string
+          example: must not be empty
+
+    ErrorBody:
+      type: object
+      required:
+        - code
+        - message
+        - details
+      properties:
+        code:
+          type: string
+          example: VALIDATION_ERROR
+        message:
+          type: string
+          example: Validation failed
+        details:
+          type: array
+          items:
+            $ref: '#/components/schemas/ErrorDetail'
+
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorBody'
